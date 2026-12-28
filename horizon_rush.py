@@ -1,12 +1,22 @@
 import os, random, sys
 import pygame
 
-pygame.init()
-pygame.display.set_caption("HORIZON RUSH")
-ANDROID = sys.platform == "android" or "ANDROID_ARGUMENT" in os.environ
 W, H = 960, 540
-screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN) if ANDROID else pygame.display.set_mode((W,H), pygame.RESIZABLE)
-canvas = pygame.Surface((W,H))
+ANDROID = sys.platform == "android" or "ANDROID_ARGUMENT" in os.environ
+
+# Initialize SDL/Pygame in stages so devices that reject the fullscreen
+# mode can still start the game in a normal landscape window.
+pygame.init()
+pygame.display.init()
+pygame.display.set_caption("HORIZON RUSH")
+if ANDROID:
+    try:
+        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+    except pygame.error:
+        screen = pygame.display.set_mode((W, H))
+else:
+    screen = pygame.display.set_mode((W, H), pygame.RESIZABLE)
+canvas = pygame.Surface((W, H))
 clock = pygame.time.Clock()
 font = pygame.font.Font(None, 34)
 big = pygame.font.Font(None, 64)
