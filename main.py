@@ -1,4 +1,4 @@
 """Android entry point for HORIZON RUSH."""
-import runpy
-
-runpy.run_path("horizon_rush.py", run_name="__main__")
+# Buildozer packages Python modules as bytecode on Android.
+# Import the game module instead of runpy.run_path(), which expects a .py file.
+import horizon_rush  # noqa: F401
