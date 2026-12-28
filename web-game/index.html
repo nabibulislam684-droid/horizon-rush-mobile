@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#10212b"><title>Horizon Rush 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8fc6df;font-family:system-ui;color:white}canvas{display:block}.hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 8px #123}.brand{position:absolute;top:16px;left:18px;font-weight:900;letter-spacing:.16em}.speed{position:absolute;right:18px;bottom:20px;text-align:right;font-size:42px;font-weight:900}.speed small{display:block;font-size:10px;letter-spacing:.25em}.controls{position:fixed;bottom:18px;left:14px;display:flex;gap:8px}.controls button{width:58px;height:58px;border:1px solid #ffffff66;border-radius:16px;background:#102b3c99;color:white;font-weight:900;font-size:20px;touch-action:none}.pedals{position:fixed;bottom:18px;right:145px;display:grid;gap:7px}.pedals button{width:62px;height:44px;font-size:11px}.start{position:fixed;inset:0;display:grid;place-items:center;background:#06152188}.panel{padding:28px;text-align:center;background:#102b3cdd;border:1px solid #ffffff55;border-radius:22px;max-width:90%}.panel h1{font-size:36px;margin:0 0 8px}.panel p{opacity:.8;font-size:13px}.panel button{border:0;border-radius:30px;padding:13px 24px;font-weight:900;background:linear-gradient(90deg,#70e7ff,#ffc17c)}.hide{display:none}@media(max-width:390px){.pedals{right:130px}.speed{font-size:34px}}
+</style></head><body><div class="hud"><div class="brand">HORIZON RUSH 3D</div><div class="speed"><span id="speed">000</span><small>KM / H</small></div></div>
+<div class="controls"><button id="left">◀</button><button id="right">▶</button></div><div class="pedals"><button id="gas">ACCEL</button><button id="brake">BRAKE</button></div>
+<div class="start" id="intro"><div class="panel"><h1>HORIZON RUSH</h1><p>Original 3D open-road driving demo</p><button id="go">START ENGINE</button></div></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script><script>
+(()=>{
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x8fc6df);scene.fog=new THREE.Fog(0x8fc6df,90,500);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,1200);camera.position.set(0,5,11);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xeaf8ff,0x49613d,2));const sun=new THREE.DirectionalLight(0xffedc9,2.5);sun.position.set(-30,60,20);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.9,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const grass=mat(0x54864a),road=mat(0x282e35),white=mat(0xf3f0df),red=mat(0xe84a30,.25,.55),glass=mat(0x83c6db,.15,.2),black=mat(0x101820),tree=mat(0x245b3b);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1000,5000),grass);ground.rotation.x=-Math.PI/2;ground.position.z=-1800;ground.receiveShadow=true;scene.add(ground);
+const roadMesh=new THREE.Mesh(new THREE.PlaneGeometry(13,5000),road);roadMesh.rotation.x=-Math.PI/2;roadMesh.position.set(0,.02,-1800);scene.add(roadMesh);
+for(let z=0;z>-5000;z-=24){const dash=new THREE.Mesh(new THREE.BoxGeometry(.18,.025,9),white);dash.position.set(0,.05,z);scene.add(dash)}
+for(let z=0;z>-4900;z-=38){for(const x of [-1,1]){const t=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.35,2,7),mat(0x6c4a30));trunk.position.y=1;t.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(2.1,5,7),tree);crown.position.y=4;t.add(crown);t.position.set(x*(11+Math.random()*9),0,z-Math.random()*18);scene.add(t)}}
+for(let i=0;i<35;i++){const h=20+Math.random()*45;const hill=new THREE.Mesh(new THREE.IcosahedronGeometry(h,1),mat(i%2?0x73976f:0x829e81));hill.scale.y=.5+Math.random();hill.position.set((i%2?1:-1)*(35+Math.random()*120),h*.2,-Math.random()*4500);scene.add(hill)}
+const car=new THREE.Group();function box(w,h,d,material,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;car.add(o);return o}
+box(2,.65,4.3,red,0,.8,0);box(1.65,.75,1.9,glass,0,1.42,-.1);box(2.05,.15,.3,black,0,.55,2.1);
+for(const x of [-1,1])for(const z of [-1.35,1.35]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,18),black);w.rotation.z=Math.PI/2;w.position.set(x,.42,z);car.add(w)}
+car.position.set(0,0,2);scene.add(car);
+let speed=0,offset=0,started=false;const keys={left:false,right:false,gas:false,brake:false};
+for(const id of Object.keys(keys)){const el=document.getElementById(id);if(!el)continue;el.onpointerdown=e=>{e.preventDefault();keys[id]=true};['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>keys[id]=false))}
+addEventListener('keydown',e=>{if(['ArrowLeft','a'].includes(e.key))keys.left=true;if(['ArrowRight','d'].includes(e.key))keys.right=true;if(['ArrowUp','w'].includes(e.key))keys.gas=true;if(['ArrowDown','s'].includes(e.key))keys.brake=true});
+addEventListener('keyup',e=>{if(['ArrowLeft','a'].includes(e.key))keys.left=false;if(['ArrowRight','d'].includes(e.key))keys.right=false;if(['ArrowUp','w'].includes(e.key))keys.gas=false;if(['ArrowDown','s'].includes(e.key))keys.brake=false});
+document.getElementById('go').onclick=()=>{started=true;document.getElementById('intro').classList.add('hide')};
+let last=performance.now();function frame(now){requestAnimationFrame(frame);const dt=Math.min((now-last)/1000,.04);last=now;if(started){speed=Math.max(0,Math.min(280,speed+(keys.gas?80:-15)*dt-(keys.brake?130*dt:0)));offset+=(Number(keys.right)-Number(keys.left))*dt*(3+speed*.018);offset*=Math.pow(.99,dt*60);offset=Math.max(-7,Math.min(7,offset));car.position.x=offset;car.position.z=2;car.rotation.z=-(Number(keys.right)-Number(keys.left))*.07;roadMesh.position.z=-1800+((now*.00001*speed)%24);camera.position.x+=(offset*.35-camera.position.x)*.06;camera.position.y+=(5+speed*.003-camera.position.y)*.05;camera.lookAt(offset*.25,1,-12);document.getElementById('speed').textContent=String(Math.round(speed)).padStart(3,'0')}renderer.render(scene,camera)}
+requestAnimationFrame(frame);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script></body></html>
