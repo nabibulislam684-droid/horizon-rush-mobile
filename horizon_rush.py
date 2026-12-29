@@ -1,101 +1,170 @@
-import os, random, sys
+import os
+import random
+import sys
 import pygame
 
-W, H = 960, 540
-ANDROID = sys.platform == "android" or "ANDROID_ARGUMENT" in os.environ
-
-# Initialize SDL/Pygame in stages so devices that reject the fullscreen
-# mode can still start the game in a normal landscape window.
 pygame.init()
-pygame.display.init()
 pygame.display.set_caption("HORIZON RUSH")
-if ANDROID:
-    try:
-        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-    except pygame.error:
-        screen = pygame.display.set_mode((W, H))
-else:
-    screen = pygame.display.set_mode((W, H), pygame.RESIZABLE)
-canvas = pygame.Surface((W, H))
+ANDROID = sys.platform == "android" or "ANDROID_ARGUMENT" in os.environ
+BASE_W, BASE_H = 960, 540
+screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN) if ANDROID else pygame.display.set_mode((BASE_W, BASE_H), pygame.RESIZABLE)
+canvas = pygame.Surface((BASE_W, BASE_H))
 clock = pygame.time.Clock()
-font = pygame.font.Font(None, 34)
+font = pygame.font.Font(None, 32)
 big = pygame.font.Font(None, 64)
-road_x, road_w = 245, 470
-player = pygame.Rect(W//2-28,H-125,56,92)
-cars=[]
-score=0
-speed=300
-spawn=0
-running=True
-touch_left=touch_right=touch_go=False
-def label(s,x,y,f=font,c=(245,250,255)):
-    canvas.blit(f.render(s,True,c),(x,y))
+
+ROAD_X, ROAD_W = 245, 470
+player = pygame.Rect(BASE_W // 2 - 31, BASE_H - 142, 62, 112)
+traffic = []
+score = 0
+speed = 300.0
+spawn_timer = 0.0
+road_scroll = 0.0
+nitro = 100.0
+nitro_active = False
+running = True
+crashed = False
+
+def draw_text(text, x, y, face=font, color=(245, 248, 255)):
+    canvas.blit(face.render(text, True, color), (x, y))
+
+def draw_car(rect, body, glass, player_car=False):
+    pygame.draw.rect(canvas, (8, 10, 15), rect.inflate(8, 8), border_radius=18)
+    pygame.draw.rect(canvas, body, rect, border_radius=17)
+    pygame.draw.polygon(canvas, body, [
+        (rect.centerx, rect.top - 3),
+        (rect.left + 7, rect.top + 24),
+        (rect.left + 3, rect.bottom - 18),
+        (rect.centerx, rect.bottom + 3),
+        (rect.right - 3, rect.bottom - 18),
+        (rect.right - 7, rect.top + 24)
+    ])
+    pygame.draw.rect(canvas, glass, (rect.x + 11, rect.y + 25, rect.w - 22, 29), border_radius=8)
+    pygame.draw.rect(canvas, (20, 25, 32), (rect.x + 9, rect.y + 62, rect.w - 18, 17), border_radius=5)
+    if player_car:
+        pygame.draw.line(canvas, (235, 240, 245), (rect.x + 9, rect.y + 13), (rect.x + 20, rect.y + 13), 4)
+        pygame.draw.line(canvas, (235, 240, 245), (rect.right - 20, rect.y + 13), (rect.right - 9, rect.y + 13), 4)
+        pygame.draw.rect(canvas, (0, 210, 255), (rect.x + 5, rect.bottom - 17, 8, 5), border_radius=2)
+        pygame.draw.rect(canvas, (0, 210, 255), (rect.right - 13, rect.bottom - 17, 8, 5), border_radius=2)
+
+def reset_game():
+    global score, speed, spawn_timer, crashed, traffic, nitro
+    score = 0
+    speed = 300.0
+    spawn_timer = 0.0
+    traffic = []
+    player.centerx = BASE_W // 2
+    crashed = False
+    nitro = 100.0
+
 while running:
-    dt=min(clock.tick(60)/1000,0.04)
-    left=right=go=False
-    for e in pygame.event.get():
-        if e.type==pygame.QUIT: running=False
-        if e.type==pygame.KEYDOWN and e.key==pygame.K_ESCAPE: running=False
-        if e.type in (pygame.FINGERDOWN,pygame.FINGERMOTION):
-            px=e.x*W; py=e.y*H
-            left=px<W*.3 and py>H*.65
-            right=px>W*.7 and py>H*.65
-            go=py>H*.65
-        if e.type==pygame.FINGERUP: left=right=go=False
-        if e.type==pygame.MOUSEBUTTONDOWN:
-            if e.pos[0]<screen.get_width()*.3: left=True
-            elif e.pos[0]>screen.get_width()*.7: right=True
-    keys=pygame.key.get_pressed()
-    left=left or keys[pygame.K_LEFT] or keys[pygame.K_a]
-    right=right or keys[pygame.K_RIGHT] or keys[pygame.K_d]
-    go=go or keys[pygame.K_UP] or keys[pygame.K_w]
-    player.x += (right-left)*int(380*dt)
-    player.x=max(road_x+15,min(road_x+road_w-15-player.width,player.x))
-    speed=380 if go else 270
-    spawn += dt
-    if spawn>max(.38,1.05-score*.006):
-        spawn=0
-        x=random.randint(road_x+35,road_x+road_w-75)
-        cars.append(pygame.Rect(x,-110,48,82))
-    canvas.fill((18,35,53))
-    pygame.draw.rect(canvas,(40,112,79),(0,0,W,H))
-    pygame.draw.rect(canvas,(38,42,52),(road_x,0,road_w,H))
-    pygame.draw.line(canvas,(245,245,230),(road_x+8,0),(road_x+8,H),5)
-    pygame.draw.line(canvas,(245,245,230),(road_x+road_w-8,0),(road_x+road_w-8,H),5)
-    for y in range(-80,H,100):
-        yy=(y+int(pygame.time.get_ticks()*.35))%H
-        pygame.draw.rect(canvas,(225,225,210),(W//2-4,yy,8,48))
-    pygame.draw.rect(canvas,(40,210,235),player,border_radius=12)
-    pygame.draw.rect(canvas,(15,45,65),(player.x+9,player.y+13,player.w-18,27),border_radius=8)
-    crash=False
-    for car in cars[:]:
-        car.y += int(speed*dt)
-        pygame.draw.rect(canvas,(238,105,75),car,border_radius=10)
-        pygame.draw.rect(canvas,(50,55,68),(car.x+8,car.y+12,car.w-16,24),border_radius=6)
-        if car.top>H: cars.remove(car); score+=1
-        elif player.colliderect(car): crash=True
-    label("HORIZON RUSH",24,18,big)
-    label("SCORE: "+str(score),24,82)
-    label("LEFT",35,H-70); label("RIGHT",W-125,H-70); label("GO",W//2-20,H-70)
-    if crash:
-        label("CRASH!  Tap / press ENTER to restart",W//2-260,H//2,big,(255,210,100))
-        pygame.display.flip()
-        wait=True
-        while wait:
-            for e in pygame.event.get():
-                if e.type==pygame.QUIT: running=False; wait=False
-                if e.type==pygame.KEYDOWN and e.key in (pygame.K_RETURN,pygame.K_SPACE):
-                    cars.clear(); score=0; player.x=W//2-28; wait=False
-                if e.type==pygame.FINGERDOWN or e.type==pygame.MOUSEBUTTONDOWN:
-                    cars.clear(); score=0; player.x=W//2-28; wait=False
-            clock.tick(30)
+    dt = min(clock.tick(60) / 1000.0, 0.04)
+    left = right = accelerate = boost = False
+
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            running = False
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                running = False
+            elif crashed and event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                reset_game()
+        elif event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            px, py = event.x * BASE_W, event.y * BASE_H
+            if py > BASE_H * 0.65:
+                left = px < BASE_W * 0.34
+                right = px > BASE_W * 0.66
+                accelerate = BASE_W * 0.34 <= px <= BASE_W * 0.66
+            boost = px > BASE_W * 0.78 and py < BASE_H * 0.45
+            if crashed and event.type == pygame.FINGERDOWN:
+                reset_game()
+        elif event.type == pygame.FINGERUP:
+            left = right = accelerate = boost = False
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            mx = event.pos[0] * BASE_W / max(1, screen.get_width())
+            my = event.pos[1] * BASE_H / max(1, screen.get_height())
+            if crashed:
+                reset_game()
+            elif my > BASE_H * 0.65:
+                left = mx < BASE_W * 0.34
+                right = mx > BASE_W * 0.66
+                accelerate = BASE_W * 0.34 <= mx <= BASE_W * 0.66
+            elif mx > BASE_W * 0.78 and my < BASE_H * 0.45:
+                boost = True
+
+    keys = pygame.key.get_pressed()
+    left = left or keys[pygame.K_LEFT] or keys[pygame.K_a]
+    right = right or keys[pygame.K_RIGHT] or keys[pygame.K_d]
+    accelerate = accelerate or keys[pygame.K_UP] or keys[pygame.K_w]
+    boost = boost or keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
+
+    if not crashed:
+        player.x += int((right - left) * 390 * dt)
+        player.x = max(ROAD_X + 18, min(ROAD_X + ROAD_W - player.width - 18, player.x))
+        nitro_active = boost and nitro > 0
+        if nitro_active:
+            nitro = max(0.0, nitro - 38.0 * dt)
+        else:
+            nitro = min(100.0, nitro + 13.0 * dt)
+        speed = (560.0 if nitro_active else 410.0) if accelerate or nitro_active else 290.0
+        road_scroll = (road_scroll + speed * dt) % 100
+
+        spawn_timer += dt
+        if spawn_timer > max(0.42, 1.05 - score * 0.008):
+            spawn_timer = 0.0
+            lane_x = random.choice([ROAD_X + 72, ROAD_X + 205, ROAD_X + 338])
+            traffic.append(pygame.Rect(lane_x, -125, 54, 96))
+
+    canvas.fill((18, 44, 54))
+    pygame.draw.rect(canvas, (34, 104, 76), (0, 0, BASE_W, BASE_H))
+    pygame.draw.polygon(canvas, (25, 78, 67), [(0, 170), (120, 75), (245, 170), (390, 95), (520, 175), (690, 80), (850, 175), (960, 105), (960, 0), (0, 0)])
+    for y in range(-80, BASE_H + 80, 130):
+        yy = int((y + road_scroll * 1.4) % (BASE_H + 130)) - 65
+        pygame.draw.circle(canvas, (18, 67, 49), (150, yy), 22)
+        pygame.draw.circle(canvas, (18, 67, 49), (810, yy + 40), 25)
+
+    pygame.draw.rect(canvas, (42, 45, 53), (ROAD_X, 0, ROAD_W, BASE_H))
+    pygame.draw.line(canvas, (245, 238, 205), (ROAD_X + 9, 0), (ROAD_X + 9, BASE_H), 5)
+    pygame.draw.line(canvas, (245, 238, 205), (ROAD_X + ROAD_W - 9, 0), (ROAD_X + ROAD_W - 9, BASE_H), 5)
+    for y in range(-100, BASE_H + 100, 100):
+        yy = int((y + road_scroll) % (BASE_H + 100)) - 50
+        pygame.draw.rect(canvas, (220, 222, 215), (BASE_W // 2 - 4, yy, 8, 48))
+
+    for car in traffic[:]:
+        if not crashed:
+            car.y += int(speed * dt)
+        draw_car(car, (180, 75, 58), (45, 61, 73))
+        if car.top > BASE_H:
+            traffic.remove(car)
+            score += 1
+        elif player.colliderect(car):
+            crashed = True
+
+    draw_car(player, (17, 19, 24), (62, 82, 96), player_car=True)
+    draw_text("HORIZON RUSH", 24, 18, big)
+    draw_text(f"SCORE: {score}", 27, 83)
+    draw_text(f"SPEED: {int(speed)}", 27, 119)
+    draw_text("NITRO", BASE_W - 150, 24, font, (90, 225, 255))
+    pygame.draw.rect(canvas, (22, 28, 38), (BASE_W - 155, 58, 125, 13), border_radius=6)
+    pygame.draw.rect(canvas, (0, 205, 255), (BASE_W - 155, 58, int(125 * nitro / 100), 13), border_radius=6)
+    draw_text("HOLD SHIFT / TOP-RIGHT", BASE_W - 260, 82, pygame.font.Font(None, 20), (190, 220, 235))
+    draw_text("LEFT", 45, BASE_H - 62)
+    draw_text("ACCELERATE", BASE_W // 2 - 75, BASE_H - 62)
+    draw_text("RIGHT", BASE_W - 135, BASE_H - 62)
+
+    if crashed:
+        overlay = pygame.Surface((BASE_W, BASE_H), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 145))
+        canvas.blit(overlay, (0, 0))
+        draw_text("CRASH!", BASE_W // 2 - 105, BASE_H // 2 - 50, big, (255, 210, 110))
+        draw_text("Tap screen or press ENTER to restart", BASE_W // 2 - 220, BASE_H // 2 + 18)
+
     if ANDROID:
-        frame=pygame.transform.smoothscale(canvas,screen.get_size())
-        screen.blit(frame,(0,0))
+        screen.blit(pygame.transform.smoothscale(canvas, screen.get_size()), (0, 0))
     else:
-        screen=pygame.display.get_surface()
-        if screen.get_size()!=canvas.get_size():
-            screen.blit(pygame.transform.smoothscale(canvas,screen.get_size()),(0,0))
-        else: screen.blit(canvas,(0,0))
+        current = pygame.display.get_surface()
+        screen = current
+        screen.blit(pygame.transform.smoothscale(canvas, screen.get_size()), (0, 0))
     pygame.display.flip()
+
 pygame.quit()
